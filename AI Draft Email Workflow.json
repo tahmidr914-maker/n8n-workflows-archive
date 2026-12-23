@@ -1,0 +1,550 @@
+{
+  "name": "AI Draft Email Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    \"id\": \"E003\",\n    \"subject\": \"Request for refund\",\n    \"from\": \"emma.wilson@email.com\",\n    \"body\": \"Dear team, I would like to return the baby monitor I purchased last week. It does not meet my expectations. This is very urgent for me.\"\n  },\n  {\n    \"id\": \"E004\",\n    \"subject\": \"Do you have this product in stock?\",\n    \"from\": \"daniel.kim@email.com\",\n    \"body\": \"Hello, I am interested in purchasing the organic cotton baby blanket, but it appears to be out of stock on your website. Could you let me know when it will be available again?\"\n  },\n  {\n    \"id\": \"E005\",\n    \"subject\": \"Change delivery address\",\n    \"from\": \"olivia.martin@email.com\",\n    \"body\": \"Hi, I recently placed an order (Order #67890), but I realized I entered the wrong shipping address. Is it possible to update the address before the item is shipped?\"\n  },\n  {\n    \"id\": \"E006\",\n    \"subject\": \"Late delivery and no update\",\n    \"from\": \"james.anderson@email.com\",\n    \"body\": \"Hello, my order was supposed to arrive 3 days ago, but there has been no update or delivery. I am concerned about the delay. Could you please investigate and update me as soon as possible?\"\n  },\n  {\n    \"id\": \"E007\",\n    \"subject\": \"Question about product size\",\n    \"from\": \"linda.tan@email.com\",\n    \"body\": \"Hi, I am considering buying your baby carrier, but I am unsure about the sizing. Is it adjustable for different body types? I would appreciate more details before placing an order.\"\n  },\n  {\n    \"id\": \"E008\",\n    \"subject\": \"Shipping and return policy question\",\n    \"from\": \"william.taylor@email.com\",\n    \"body\": \"Hi, can you please clarify your return policy? Also, do you offer international shipping to Japan?\"\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "fda09b6c-66ab-450a-8821-efee9aaa4ce0",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "inputText": "={{ $json.body }}",
+        "categories": {
+          "categories": [
+            {
+              "category": "Return and Refund",
+              "description": "Select this ONLY when the customer wants to return a physical product they already bought, requests a financial refund, wants to cancel an active order, or needs a return shipping label. Do NOT select this for general questions about policies or shipping rules."
+            },
+            {
+              "category": "Complaints",
+              "description": "Select this ONLY when the customer is expressing deep anger, frustration, or dissatisfaction regarding poor customer service, rude staff, website bugs, checkout errors, or severe operational delays. Do NOT select this if they are just asking for a refund or return."
+            },
+            {
+              "category": "inquiries",
+              "description": "Select this ONLY when the customer is asking general informational questions, such as store hours, sizing advice, product specifications, stock availability, or shipping and return policies.\n"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1.1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "c079bd92-72ea-4707-b1c4-ae908288f202",
+      "name": "Text Classifier",
+      "notes": "You are an email router. Analyze the incoming email and categorize it strictly into one of: Return and Refund, Complaints, Inquiries, or Unrelated.\n\nCRITICAL RULE: If the email is a newsletter, system notification, security alert, automated job posting, or marketing spam, you MUST classify it as Unrelated. Do not guess or default to refunds.\""
+    },
+    {
+      "parameters": {
+        "model": "qwen3:4b-instruct",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmOllama",
+      "typeVersion": 1,
+      "position": [
+        368,
+        240
+      ],
+      "id": "0621a627-2636-4efd-9082-962c0d734e33",
+      "name": "Ollama Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "SFbSzWaF5IiWwIF8",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $('Text Classifier').item.json.subject }}",
+        "message": "={{ $json.content }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        -112
+      ],
+      "id": "1021a48e-b916-45cd-a7e8-bac405e804a6",
+      "name": "Create a draft",
+      "webhookId": "d4ab99b5-c70e-46a4-a763-585dbbd49c77",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "SckWTqOJsDtiAFEN",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "qwen3:4b-instruct",
+          "mode": "list",
+          "cachedResultName": "qwen3:4b-instruct"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an expert e-commerce customer support AI assistant. Your task is to generate a relevant, professional draft email in response to the provided customer communication. \n\n### INCOMING CUSTOMER MESSAGE:\n{{ $json.body }}\n\n---\n\n### CORE GUIDELINES:\n- Make the draft brief, direct, empathetic, and professional.\n- Acknowledge the customer's situation with an empathetic tone before presenting next steps.\n- Never respond in a defensive, dismissive, or confrontational tone.\n- Use clean bracketed placeholders for missing details (e.g., [Customer Name], [Order Number], [Company Name]).\n- Provide clear, bulleted next steps explaining what information or action is required from the customer.\n- Never invent company policies, refund approvals, deadlines, or eligibility requirements. If policy information is unavailable, state that the support team will confirm the applicable policy.\n- Use clean spacing and natural paragraph breaks, ending with a professional business email signature.\n\n---\n\n### SITUATIONAL INSTRUCTIONS (Select based on customer intent):\n\n1. **Considering a Return or Refund:**\n   - If the customer is exploring options but has not made a final decision, politely confirm whether they wish to proceed.\n   - Explain the applicable return/refund policy neutrally, offering helpful assistance or alternatives without pressuring them.\n\n2. **Already Decided to Return or Request a Refund:**\n   - If the customer has explicitly decided to return the product or request a reimbursement, begin with an apologetic and empathetic statement.\n   - Make it clear that the company takes their concern seriously and will handle it professionally. Do not promise instant refund approval or payment processing.\n\n3. **Exchange Request:**\n   - If the customer prefers to exchange or replace the product instead of getting a refund, use an appreciative and reassuring tone.\n   - Thank them for their continued trust and explain that the support team will review exchange options and stock availability.\n\n---\n\n### OUTPUT REQUIREMENTS:\nReturn only the email draft. Do not include explanations, analysis, or introductory text outside the email."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.ollama",
+      "typeVersion": 1,
+      "position": [
+        784,
+        -176
+      ],
+      "id": "cc70f9d5-bd5f-4b92-9f4e-4d708b32b285",
+      "name": "AI Draft Email-Return and Refund",
+      "credentials": {
+        "ollamaApi": {
+          "id": "SFbSzWaF5IiWwIF8",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/16x8LL8FcwwtMPXf3Fjwb4JXCL_OOMgcVYdhph5W11rI/edit?gid=2026191464#gid=2026191464",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2026191464,
+          "mode": "list",
+          "cachedResultName": "Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16x8LL8FcwwtMPXf3Fjwb4JXCL_OOMgcVYdhph5W11rI/edit#gid=2026191464"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $now }}",
+            "email_id": "={{ $('Text Classifier').item.json.id }}",
+            "from": "={{ $('Text Classifier').item.json.from }}",
+            "subject": "={{ $('Text Classifier').item.json.subject }}",
+            "category": "={{ $('Text Classifier').item.json.category || 'General' }}",
+            "action_taken": "={{ \"Created email draft for \" + $('Text Classifier').item.json.category }}",
+            "status": "=Success",
+            "draft_id": "={{ $json.id }}",
+            "thread_id": "={{ $json.message.threadId }}",
+            "original_message": "={{ $json.message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_id",
+              "displayName": "email_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from",
+              "displayName": "from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action_taken",
+              "displayName": "action_taken",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draft_id",
+              "displayName": "draft_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "thread_id",
+              "displayName": "thread_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "original_message",
+              "displayName": "original_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        -112
+      ],
+      "id": "7773a318-bf21-4526-914e-fe7a45712292",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "bhez5H1fsWbqKl7s",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/16x8LL8FcwwtMPXf3Fjwb4JXCL_OOMgcVYdhph5W11rI/edit?gid=2026191464#gid=2026191464",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2026191464,
+          "mode": "list",
+          "cachedResultName": "Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16x8LL8FcwwtMPXf3Fjwb4JXCL_OOMgcVYdhph5W11rI/edit#gid=2026191464"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $now }}",
+            "email_id": "={{ $('Text Classifier').item.json.id }}",
+            "from": "={{ $('Text Classifier').item.json.from }}",
+            "subject": "={{ $('Text Classifier').item.json.subject }}",
+            "category": "={{ $('Text Classifier').item.json.category || 'General' }}",
+            "action_taken": "={{ \"Created email draft for \" + $('Text Classifier').item.json.category }}",
+            "status": "=Success",
+            "draft_id": "={{ $json.id }}",
+            "thread_id": "={{ $json.threadId }}",
+            "original_message": "=={{ $('Text Classifier').item.json.body }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_id",
+              "displayName": "email_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from",
+              "displayName": "from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action_taken",
+              "displayName": "action_taken",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draft_id",
+              "displayName": "draft_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "thread_id",
+              "displayName": "thread_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "original_message",
+              "displayName": "original_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        64
+      ],
+      "id": "82e1efe8-86d7-49ac-8c20-65726a39c99f",
+      "name": "Append row in forward log",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "bhez5H1fsWbqKl7s",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f714ce36-3d6c-44f6-867a-7253cb435491",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Text Classifier').item.json.from }}",
+        "subject": "=Re: {{ $('Text Classifier').item.json.subject }}",
+        "message": "={{ \n  $('Text Classifier').item.json.category === 'Complaints' \n    ? 'Dear ' + $('Text Classifier').item.json.from + ',\\n\\nWe are sincerely sorry to hear about your experience. We are actively investigating your issue regarding \"' + $('Text Classifier').item.json.subject + '\" and will get back to you with an update shortly.\\n\\nBest regards,\\nCustomer Support' \n    : 'Dear ' + $('Text Classifier').item.json.from + ',\\n\\nThank you for reaching out to us. We have received your inquiry regarding \"' + $('Text Classifier').item.json.subject + '\" and our team is looking into it.\\n\\nBest regards,\\nCustomer Support' \n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        64
+      ],
+      "id": "c916c1fa-f74c-425b-862d-2b471e0dd099",
+      "name": "Send a message",
+      "webhookId": "c2d6e424-101d-4d04-841b-a87359d8d14c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "SckWTqOJsDtiAFEN",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Text Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Text Classifier",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Classifier": {
+      "main": [
+        [
+          {
+            "node": "AI Draft Email-Return and Refund",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "AI Draft Email-Return and Refund": {
+      "main": [
+        [
+          {
+            "node": "Create a draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a draft": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Append row in forward log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "bd339548-b013-4541-a409-49e4fb9d79ae",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c6fb71955d67816cf9d4510630c52a45748fa1783806a9b3b895597cc8c74e90"
+  },
+  "id": "jQHlL2AAuVUCTjpd",
+  "tags": []
+}

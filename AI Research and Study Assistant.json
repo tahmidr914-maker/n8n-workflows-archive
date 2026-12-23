@@ -1,0 +1,625 @@
+{
+  "name": "AI Research and Study Assistant",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d721b207-cbaa-4429-90fc-485ed37949f0",
+      "name": "01 - Test Research Collection"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.openalex.org/works",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "search",
+              "value": "\"digital platforms\" OR \"digital innovation\" OR \"AI adoption\""
+            },
+            {
+              "name": "per_page",
+              "value": "100"
+            },
+            {
+              "name": "sort",
+              "value": "publication_date:desc"
+            },
+            {
+              "name": "select",
+              "value": "id,doi,title,publication_date,publication_year,authorships,primary_location,abstract_inverted_index,type,cited_by_count,open_access,ids"
+            },
+            {
+              "name": "filter",
+              "value": "to_publication_date:2026-10-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        208,
+        0
+      ],
+      "id": "aae3ad1f-48a1-45d1-b2ed-7d1ffc3564c1",
+      "name": "02 - Search OpenAlex"
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst works = response.results ?? [];\n\nfunction reconstructAbstract(index) {\n  if (!index || typeof index !== \"object\") {\n    return \"\";\n  }\n\n  const words = [];\n\n  for (const [word, positions] of Object.entries(index)) {\n    for (const position of positions) {\n      words.push([position, word]);\n    }\n  }\n\n  words.sort((a, b) => a[0] - b[0]);\n\n  return words.map(entry => entry[1]).join(\" \");\n}\n\nreturn works.map(work => {\n  const authors = (work.authorships ?? [])\n    .map(entry => entry.author?.display_name)\n    .filter(Boolean);\n\n  const abstract = reconstructAbstract(\n    work.abstract_inverted_index\n  );\n\n  return {\n    json: {\n      openalex_id: work.id ?? \"\",\n      title: work.title ?? work.display_name ?? \"\",\n      publication_date: work.publication_date ?? \"\",\n      publication_year: work.publication_year ?? \"\",\n      authors: authors.join(\"; \"),\n      doi: work.doi ?? \"\",\n      source: work.primary_location?.source?.display_name ?? \"\",\n      article_url:\n        work.doi ||\n        work.primary_location?.landing_page_url ||\n        work.id ||\n        \"\",\n      work_type: work.type ?? \"\",\n      cited_by_count: work.cited_by_count ?? 0,\n      is_open_access: work.open_access?.is_oa ?? false,\n      abstract: abstract\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        0
+      ],
+      "id": "9f48c788-048e-4088-a6b2-23ffc3458720",
+      "name": "03 - Normalize Research Records"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst today = new Date();\ntoday.setHours(23, 59, 59, 999);\n\n// Focus on your research scope:\n// digital business, platforms, innovation, and AI adoption.\nconst relevantKeywords = [\n  \"digital platform\",\n  \"digital platforms\",\n  \"online platform\",\n  \"platform economy\",\n  \"platform business\",\n  \"digital business\",\n  \"digital innovation\",\n  \"digital transformation\",\n  \"business model innovation\",\n  \"artificial intelligence adoption\",\n  \"ai adoption\",\n  \"machine learning adoption\",\n  \"generative ai\",\n  \"technology adoption\",\n  \"technological innovation\",\n  \"digital ecosystem\",\n  \"online marketplace\",\n  \"e-commerce\",\n  \"electronic commerce\",\n  \"digital entrepreneurship\",\n  \"algorithmic platform\"\n];\n\nconst filteredItems = items.filter(item => {\n  const paper = item.json;\n\n  if (!paper.publication_date) {\n    return false;\n  }\n\n  const publicationDate = new Date(paper.publication_date);\n\n  if (\n    Number.isNaN(publicationDate.getTime()) ||\n    publicationDate > today\n  ) {\n    return false;\n  }\n\n  const title = String(paper.title ?? \"\").toLowerCase();\nconst abstract = String(paper.abstract ?? \"\").toLowerCase();\nconst doi = String(paper.doi ?? \"\").trim();\n\n// Keep only records with a DOI.\nif (!doi) {\n  return false;\n}\n\n  // Prioritize title relevance; use the abstract as supporting evidence.\n  const titleRelevant = relevantKeywords.some(keyword =>\n    title.includes(keyword)\n  );\n\n  const abstractRelevant = relevantKeywords.some(keyword =>\n    abstract.includes(keyword)\n  );\n\n  return titleRelevant || abstractRelevant;\n});\n\nconst classifiedItems = filteredItems.map(item => {\n  const paper = item.json;\n  const type = String(paper.work_type ?? \"\").toLowerCase();\n\n  let collection = \"supplementary\";\n  let quality_review = \"manual_review\";\n\n  if (type === \"article\" || type === \"conference-paper\") {\n    collection = \"main_research\";\n    quality_review = \"verify_venue_and_peer_review\";\n  } else if (type === \"book\" || type === \"dissertation\") {\n    collection = \"supplementary\";\n    quality_review = \"verify_publisher_or_institution\";\n  } else {\n    collection = \"supplementary\";\n    quality_review = \"verify_publication_type\";\n  }\n\n  return {\n    json: {\n      ...paper,\n      collection,\n      quality_review\n    }\n  };\n});\n\nreturn classifiedItems;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        0
+      ],
+      "id": "431d9d77-031c-47c4-9e81-f66cd3085e1c",
+      "name": "04 - Filter Research Papers"
+    },
+    {
+      "parameters": {
+        "maxItems": 65
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        800,
+        0
+      ],
+      "id": "8dab7f27-ac7d-44ab-a156-ec30978a3b3d",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://doi.org/' + $json.doi.replace(/^https?:\\/\\/doi\\.org\\//i, '').trim() }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.citationstyles.csl+json"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1152,
+        0
+      ],
+      "id": "1cc6bb2f-e2ef-445e-a7e1-0c97f87f4598",
+      "name": "06 - Verify DOI Metadata",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/16oYucQam2T7aodTebBfuXk5l1E1kmOe85ZfWED70nPI/edit?gid=876046621#gid=876046621",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 876046621,
+          "mode": "list",
+          "cachedResultName": "Research Library",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16oYucQam2T7aodTebBfuXk5l1E1kmOe85ZfWED70nPI/edit#gid=876046621"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "openalex_id": "={{ $json.openalex_id }}",
+            "title": "={{ $json.title }}",
+            "publication_date": "={{ $json.publication_date }}",
+            "publication_year": "={{ $json.publication_year }}",
+            "authors": "={{ $json.authors }}",
+            "doi": "={{ $json.doi }}",
+            "source": "={{ $json.source }}",
+            "article_url": "={{ $json.article_url }}",
+            "work_type": "={{ $json.work_type }}",
+            "cited_by_count": "={{ $json.cited_by_count }}",
+            "is_open_access": "={{ $json.is_open_access }}",
+            "abstract": "={{ $json.abstract }}",
+            "collection": "={{ $json.collection }}",
+            "quality_review": "={{ $json.quality_review }}",
+            "returned_doi": "={{ $json.returned_doi }}",
+            "doi_match": "={{ $json.doi_match }}",
+            "author_match": "={{ $json.author_match }}",
+            "author_comparison_available": "={{ $json.author_comparison_available }}",
+            "title_comparison_available": "={{ $json.title_comparison_available }}",
+            "title_match": "={{ $json.title_match }}",
+            "doi_verification_status": "={{ $json.doi_verification_status }}",
+            "metadata_check": "={{ $json.metadata_check }}",
+            "peer_review_verified": "={{ $json.peer_review_verified }}"
+          },
+          "matchingColumns": [
+            "openalex_id"
+          ],
+          "schema": [
+            {
+              "id": "openalex_id",
+              "displayName": "openalex_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "publication_date",
+              "displayName": "publication_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "publication_year",
+              "displayName": "publication_year",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "authors",
+              "displayName": "authors",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "doi",
+              "displayName": "doi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "article_url",
+              "displayName": "article_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "work_type",
+              "displayName": "work_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cited_by_count",
+              "displayName": "cited_by_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_open_access",
+              "displayName": "is_open_access",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "abstract",
+              "displayName": "abstract",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "collection",
+              "displayName": "collection",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "quality_review",
+              "displayName": "quality_review",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "returned_doi",
+              "displayName": "returned_doi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "doi_match",
+              "displayName": "doi_match",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "author_match",
+              "displayName": "author_match",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "author_comparison_available",
+              "displayName": "author_comparison_available",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "title_comparison_available",
+              "displayName": "title_comparison_available",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "title_match",
+              "displayName": "title_match",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "doi_verification_status",
+              "displayName": "doi_verification_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "metadata_check",
+              "displayName": "metadata_check",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "peer_review_verified",
+              "displayName": "peer_review_verified",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1952,
+        0
+      ],
+      "id": "10b9a593-4be9-4956-9229-1e92d587e936",
+      "name": "07 - Save Research to Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "bhez5H1fsWbqKl7s",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const papers = $input.all();\n\nfunction normalizeText(value) {\n  return String(value ?? \"\")\n    .normalize(\"NFKC\")\n    .toLowerCase()\n    .replace(/https?:\\/\\/doi\\.org\\//gi, \"\")\n    .replace(/[^\\p{L}\\p{N}]+/gu, \" \")\n    .trim()\n    .replace(/\\s+/g, \" \");\n}\n\nfunction authorNamesMatch(original, returned) {\n  const originalParts = original.split(\" \");\n  const returnedParts = returned.split(\" \");\n\n  return (\n    original === returned ||\n    originalParts.every(part => returnedParts.includes(part)) ||\n    returnedParts.every(part => originalParts.includes(part))\n  );\n}\n\nreturn papers.map(({ json: paper }) => {\n  // 1. Compare DOI\n  const originalDoi = normalizeText(paper.doi);\n  const returnedDoi = normalizeText(paper.DOI);\n\n  const doiAvailable = Boolean(originalDoi && returnedDoi);\n  const doiMatch =\n    doiAvailable && originalDoi === returnedDoi;\n\n  // 2. Compare authors\n  const originalAuthorList = String(paper.authors ?? \"\")\n    .split(\";\")\n    .map(normalizeText)\n    .filter(Boolean);\n\n  const returnedAuthorList = (paper.author ?? [])\n    .map(author =>\n      normalizeText(\n        [author.given, author.family]\n          .filter(Boolean)\n          .join(\" \")\n      )\n    )\n    .filter(Boolean);\n\n  const authorComparisonAvailable =\n    originalAuthorList.length > 0 &&\n    returnedAuthorList.length > 0;\n\n  const authorMatch =\n    authorComparisonAvailable &&\n    originalAuthorList.length === returnedAuthorList.length &&\n    originalAuthorList.every(original =>\n      returnedAuthorList.some(returned =>\n        authorNamesMatch(original, returned)\n      )\n    );\n\n  // 3. Compare titles only when independent metadata is available\n  const returnedTitle =\n    paper.title_metadata ??\n    paper.title_original_from_doi ??\n    null;\n\n  const titleComparisonAvailable = Boolean(returnedTitle);\n\n  const titleMatch = titleComparisonAvailable\n    ? normalizeText(paper.title) === normalizeText(returnedTitle)\n    : null;\n\n  // 4. Determine DOI verification status\n  let doiVerificationStatus;\n\n  if (!doiAvailable) {\n    doiVerificationStatus = \"doi_unavailable\";\n  } else if (!doiMatch) {\n    doiVerificationStatus = \"doi_mismatch\";\n  } else {\n    doiVerificationStatus = \"doi_match\";\n  }\n\n  // 5. Return one output for each input paper\n  return {\n    json: {\n      ...paper,\n      returned_doi: paper.DOI ?? null,\n      doi_match: doiMatch,\n      author_match: authorComparisonAvailable\n        ? authorMatch\n        : null,\n      author_comparison_available:\n        authorComparisonAvailable,\n      title_comparison_available:\n        titleComparisonAvailable,\n      title_match: titleMatch,\n      doi_verification_status: doiVerificationStatus,\n      metadata_check: \"completed\",\n      peer_review_verified: false\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        0
+      ],
+      "id": "f20e732c-aa2a-42ef-ad92-0144d788fc1f",
+      "name": "07 - Compare DOI Metadata"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1152,
+        -176
+      ],
+      "id": "fe3cb626-73ca-4453-b1cb-cc81c6b4dcc5",
+      "name": "Merge1 — Combine by Position"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1328,
+        -176
+      ],
+      "id": "1a3f8013-b17a-490c-90e5-41ba2aaf90de",
+      "name": "Merge-2"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "770c010b-b9ed-4e58-97d7-2edad9444601",
+              "name": "original_title",
+              "value": "={{ $json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "9a699a52-3b1a-4ac6-a413-d655483660fb",
+              "name": "original_doi",
+              "value": "={{ $json.doi }}",
+              "type": "string"
+            },
+            {
+              "id": "86fe6e05-96ec-452f-9dd9-7b141dd52cb1",
+              "name": "original_authors",
+              "value": "={{ $json.authors }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        176
+      ],
+      "id": "35c4f018-22e0-4d2f-b5ec-e33e0baf4976",
+      "name": "Edit Fields"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "01 - Test Research Collection": {
+      "main": [
+        [
+          {
+            "node": "02 - Search OpenAlex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 - Search OpenAlex": {
+      "main": [
+        [
+          {
+            "node": "03 - Normalize Research Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 - Normalize Research Records": {
+      "main": [
+        [
+          {
+            "node": "04 - Filter Research Papers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 - Filter Research Papers": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "Merge1 — Combine by Position",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "06 - Verify DOI Metadata",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge-2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06 - Verify DOI Metadata": {
+      "main": [
+        [
+          {
+            "node": "Merge1 — Combine by Position",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Merge-2",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "07 - Compare DOI Metadata": {
+      "main": [
+        [
+          {
+            "node": "07 - Save Research to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1 — Combine by Position": {
+      "main": [
+        []
+      ]
+    },
+    "Merge-2": {
+      "main": [
+        [
+          {
+            "node": "07 - Compare DOI Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "62b1cf1d-9c0b-4bd4-90f7-869708d71bff",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c6fb71955d67816cf9d4510630c52a45748fa1783806a9b3b895597cc8c74e90"
+  },
+  "id": "UTYRUF9nHmULzjC4",
+  "tags": []
+}
